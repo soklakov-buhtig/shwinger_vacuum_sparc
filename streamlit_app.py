@@ -46,33 +46,27 @@ def get_exact_sparc_data(galaxy_name):
     return g["R"], g["Vobs"], vbar, m_bar, g["R_d"], g["z_c"], g["M_bh"]
 
 
-# --- 3. ИНТЕРАКТИВНАЯ БОКОВАЯ ПАНЕЛЬ УПРАВЛЕНИЯ ---
-st.sidebar.header("🎛️ Глобальные параметры среды")
+# --- 3. КОНСТАНТЫ СТАДИИ 1 (ИЗ ПРЕДЕЛА ШВИНГЕРА) ---
+st.sidebar.header("🎛️ Константы среды (Стадия 1)")
+alpha = ALPHA_STAGE1
+lambda_0_fixed = LAMBDA_0_SCHWINGER
+st.sidebar.code(f"alpha: {alpha:.2f}\nlambda_0 (Sch): {lambda_0_fixed:.4e}")
 
-alpha = st.sidebar.slider(
-    "Степень стабилизации плато (alpha):", 
-    min_value=0.05, max_value=0.50, value=0.18, step=0.01
-)
-
-lambda_0_fixed = st.sidebar.slider(
-    "Масштаб квантов вакуума (lambda_0):", 
-    min_value=1e-5, max_value=2e-4, value=5e-5, step=1e-5, format="%.5f"
-#   min_value=0.01, max_value=0.20, value=0.05, step=0.01
-)
-
-# --- 4. ДИНАМИЧЕСКИЙ ВЫБОР ГАЛАКТИКИ ДЛЯ КАЛИБРОВКИ ---
+# --- 4. ВЫБОР ГАЛАКТИКИ И ЗАПУСК КАЛИБРОВКИ ПО КНОПКЕ ---
 st.sidebar.markdown("---")
 st.sidebar.subheader("🎯 Настройка калибровки")
 
-# Перебираем базу и находим имя лучшей галактики для текущих ползунков alpha и lambda_0
-dummy_params = [0.0, lambda_0_fixed]  # k_shear откалибруется внутри
-best_galaxy_found = find_best_calibration_galaxy(
-    SPARC_DATABASE, dummy_params, alpha, 
-    get_exact_sparc_data, model_velocity_knudsen, calibrate_vacuum_parameters
-)
-
-# Передаем найденное имя как index по умолчанию в ваш селектбокс
 galaxies_keys = list(SPARC_DATABASE.keys())
+if "best_galaxy_found" not in st.session_state:
+    st.session_state["best_galaxy_found"] = None
+
+if st.sidebar.button("🔍 Найти лучший калибратор (175)", use_container_width=True):
+    st.session_state["best_galaxy_found"] = find_best_calibration_galaxy(
+        SPARC_DATABASE, [0.0, 0.0], alpha,
+        get_exact_sparc_data, model_velocity_knudsen, calibrate_vacuum_parameters
+    )
+
+best_galaxy_found = st.session_state["best_galaxy_found"]
 default_index = galaxies_keys.index(best_galaxy_found) if best_galaxy_found in galaxies_keys else 0
 
 calibration_galaxy = st.sidebar.selectbox(
@@ -81,17 +75,34 @@ calibration_galaxy = st.sidebar.selectbox(
     index=default_index
 )
 
+if st.sidebar.button("🎯 Откалибровать и рассчитать выборку", use_container_width=True):
+    R_cal, Vobs_cal, Vbar_cal, M_cal, Rd_cal, zc_cal, Mbh_cal = get_exact_sparc_data(calibration_galaxy)
+    k_cal, rho_cal = calibrate_vacuum_parameters(
+        R_cal, Vobs_cal, Vbar_cal, M_cal, Rd_cal, zc_cal, Mbh_cal, alpha
+    )
+    st.session_state["stage1_cal"] = {
+        "galaxy": calibration_galaxy,
+        "k_shear": k_cal,
+        "rho_nfm": rho_cal
+    }
 
+cal_state = st.session_state.get("stage1_cal")
+if cal_state is None:
+    st.info("Нажмите **«🎯 Откалибровать и рассчитать выборку»** на боковой панели для запуска расчёта.")
+    st.stop()
 
-R_cal, Vobs_cal, Vbar_cal, M_cal, Rd_cal, zc_cal, Mbh_cal = get_exact_sparc_data(calibration_galaxy)
-
-k_shear_calibrated = calibrate_vacuum_parameters(R_cal, Vobs_cal, Vbar_cal, M_cal, Rd_cal, zc_cal, Mbh_cal, alpha, lambda_0_fixed)
-final_params = [k_shear_calibrated, lambda_0_fixed]
-
-
+calibration_galaxy = cal_state["galaxy"]
+k_shear_calibrated = cal_state["k_shear"]
+rho_nfm_calibrated = cal_state["rho_nfm"]
+final_params = [k_shear_calibrated, rho_nfm_calibrated]
 
 st.sidebar.subheader("📈 Результаты калибровки:")
-st.sidebar.code(f"k_shear: {k_shear_calibrated:.6f}\nlambda_0: {lambda_0_fixed:.6f}")
+st.sidebar.code(
+    f"Опорная: {calibration_galaxy}\n"
+    f"k_shear: {k_shear_calibrated:.6f}\n"
+    f"rho_nfm: {rho_nfm_calibrated:.4e}"
+)
+
 
 # --- ЕДИНАЯ ФУНКЦИЯ ОТРИСОВКИ БЛОКА СТАТИСТИКИ И ГРУПП ---
 def render_stats_block(title_prefix, quality_filter=None, show_best_cal=False):
@@ -104,7 +115,7 @@ def render_stats_block(title_prefix, quality_filter=None, show_best_cal=False):
         st.sidebar.subheader(f"📊 {title_prefix} ({stats['count']} г.):")
         st.sidebar.metric(label="Среднее значение MAPE", value=f"{stats['mean']:.2f}%")
         st.sidebar.metric(label="Медианное значение MAPE", value=f"{stats['median']:.2f}%")
-        if show_best_cal:
+        if show_best_cal and best_galaxy_found:
             st.sidebar.markdown(f"<p style='font-size:12px; color:#4F8BF9; margin-top:-10px; margin-bottom:10px;'>🏆 Лучшая калибровка: <b>{best_galaxy_found}</b></p>", unsafe_allow_html=True)
         st.sidebar.metric(label="Максимальное MAPE", value=f"{stats['max_value']:.2f}%")
         st.sidebar.markdown(f"<p style='font-size:11px; color:gray; margin-top:-15px; margin-bottom:10px;'>Галактика: <b>{stats['max_name']}</b></p>", unsafe_allow_html=True)
@@ -124,16 +135,21 @@ render_stats_block("Статистика по выборке", quality_filter=No
 # 2. Эталонная выборка высокого качества (Q = 1)
 render_stats_block("Выборка высокого качества Q=1", quality_filter=1, show_best_cal=False)
 
-@st.cache_data
-def get_cached_cv_stats(_db, lam, alp):
-    return evaluate_all_calibrators_distribution(_db, [0.0, lam], alp, get_exact_sparc_data, model_velocity_knudsen, calibrate_vacuum_parameters)
-cv_dist = get_cached_cv_stats(SPARC_DATABASE, lambda_0_fixed, alpha)
 st.markdown("#### 📊 Перекрёстная проверка по всем 175 калибраторам (All-175 Leave-One-In)")
-c1, c2, c3, c4 = st.columns(4)
-c1.metric("Медиана MAPE (25-й квантиль)", f"{cv_dist['med_p25']:.2f}%")
-c2.metric("Медиана MAPE (50-й, центр)", f"{cv_dist['med_p50']:.2f}%")
-c3.metric("Медиана MAPE (75-й квантиль)", f"{cv_dist['med_p75']:.2f}%")
-c4.metric("Среднее MAPE (50-й квантиль)", f"{cv_dist['mean_p50']:.2f}%")
+if st.button("📊 Рассчитать Leave-One-In (175 галактик)"):
+    st.session_state["cv_dist"] = evaluate_all_calibrators_distribution(
+        SPARC_DATABASE, [0.0, 0.0], alpha,
+        get_exact_sparc_data, model_velocity_knudsen, calibrate_vacuum_parameters
+    )
+
+if "cv_dist" in st.session_state:
+    cv_dist = st.session_state["cv_dist"]
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Медиана MAPE (25-й квантиль)", f"{cv_dist['med_p25']:.2f}%")
+    c2.metric("Медиана MAPE (50-й, центр)", f"{cv_dist['med_p50']:.2f}%")
+    c3.metric("Медиана MAPE (75-й квантиль)", f"{cv_dist['med_p75']:.2f}%")
+    c4.metric("Среднее MAPE (50-й квантиль)", f"{cv_dist['mean_p50']:.2f}%")
+
 st.markdown("---")
 # --- АСТРОФИЗИЧЕСКИЕ БЕНЧМАРКИ ДЛЯ v3 (chi2_red, AIC, BIC, RAR, BTFR + MOND & NFW) ---
 st.markdown("#### 🔭 Астрофизические бенчмарки (валидационная выборка SPARC)")
@@ -146,12 +162,13 @@ sigma_sys = st.slider(
 
 bench_all = calculate_astrophysical_benchmarks(
     SPARC_DATABASE, calibration_galaxy, final_params, alpha,
-    get_exact_sparc_data, model_velocity_knudsen, quality_filter=None, k_global=3, sigma_sys=sigma_sys
+    get_exact_sparc_data, model_velocity_knudsen, quality_filter=None, k_global=2, sigma_sys=sigma_sys
 )
 bench_q1 = calculate_astrophysical_benchmarks(
     SPARC_DATABASE, calibration_galaxy, final_params, alpha,
-    get_exact_sparc_data, model_velocity_knudsen, quality_filter=1, k_global=3, sigma_sys=sigma_sys
+    get_exact_sparc_data, model_velocity_knudsen, quality_filter=1, k_global=2, sigma_sys=sigma_sys
 )
+
 
 if bench_all:
     b1, b2, b3, b4, b5 = st.columns(5)
