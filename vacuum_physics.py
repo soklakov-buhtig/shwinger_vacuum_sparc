@@ -1,7 +1,5 @@
 import numpy as np
-from constants import G_EFF, LAMBDA_0_SCHWINGER
-
-
+from constants import C_LIGHT, G_EFF, LAMBDA_0_SCHWINGER
 
 def get_combined_knudsen(lambda_0, R, M_bar, z0_profile, M_bh=0.0):
     # M_bar и M_bh в SPARC_DATABASE заданы в одинаковых единицах (10^9 M_sun)
@@ -22,11 +20,11 @@ def model_velocity_knudsen(params, R, Vbar, M_bar, R_d, z_c, M_bh, alpha):
     a_bh = (G_EFF * M_bh) / np.maximum(R**2, 1e-3)
     a_newton = (Vbar**2 / R) + a_bh
 
-    # Плотность шара нефермионной среды: космологический фон + прямое уплотнение барионной массой
-    m_bar_tot = float(M_bar[-1]) + float(M_bh)
-    r_sphere = max(float(R[-1]), 1e-3)
-    rho_nfm_gal = rho_bg + m_bar_tot / ((4.0 / 3.0) * np.pi * (r_sphere**3))
-    a_nfm = (4.0 / 3.0) * np.pi * G_EFF * rho_nfm_gal * R
+    # Радиально-падающая плотность среды из Paper I: rho_nfm(R) = rho_bg * (1 + 2 * G * M_bar(R) / (c^2 * R))
+    c_kms = C_LIGHT / 1e3
+    delta_rho = (2.0 * G_EFF * (M_bar + M_bh)) / ((c_kms**2) * np.maximum(R, 1e-3))
+    a_nfm = (4.0 / 3.0) * np.pi * G_EFF * rho_bg * R * (1.0 + 1.5 * delta_rho)
+
 
     a_iso = a_newton + a_nfm
 
