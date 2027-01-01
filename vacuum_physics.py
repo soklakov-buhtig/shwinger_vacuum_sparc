@@ -28,6 +28,7 @@ def model_velocity_knudsen(params, R, Vbar, M_bar, R_d, z_c, M_bh, alpha):
     rho_nfm_gal = rho_bg + m_bar_tot / ((4.0 / 3.0) * np.pi * (r_sphere**3))
     a_nfm = (4.0 / 3.0) * np.pi * G_EFF * rho_nfm_gal * R
 
+    a_iso = a_newton + a_nfm
 
     z0_profile = z_c * (1.0 + (R / R_d)**2)
 
