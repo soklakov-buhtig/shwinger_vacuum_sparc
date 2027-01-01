@@ -52,8 +52,9 @@ def calculate_and_display_group_stats(sparc_database, calibration_galaxy, final_
         # Запускаем перебор калибраторов строго внутри этой группы
         for test_cal_gal in group_galaxies:
             R_c, Vobs_c, Vbar_c, M_c, Rd_c, zc_c, Mbh_c = get_exact_sparc_data(test_cal_gal)
-            k_shear_test = calibrate_vacuum_parameters(R_c, Vobs_c, Vbar_c, M_c, Rd_c, zc_c, Mbh_c, alpha, final_params[1])
-            test_params = [k_shear_test, final_params[1]]
+            k_shear_test, rho_nfm_test = calibrate_vacuum_parameters(R_c, Vobs_c, Vbar_c, M_c, Rd_c, zc_c, Mbh_c, alpha)
+            test_params = [k_shear_test, rho_nfm_test]
+
             
             # Считаем среднее MAPE по галактикам этой же группы (исключая тестовую калибровочную)
             test_group_mapes = []
@@ -67,7 +68,7 @@ def calculate_and_display_group_stats(sparc_database, calibration_galaxy, final_
                 
             if test_group_mapes:
                 group_mean = np.mean(test_group_mapes)
-                if group_mean < lowest_global_mean if 'lowest_global_mean' in locals() else group_mean < lowest_group_mean:
+                if group_mean < lowest_group_mean:
                     lowest_group_mean = group_mean
                     best_group_gal = test_cal_gal
                     
