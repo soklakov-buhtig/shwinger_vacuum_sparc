@@ -2,22 +2,26 @@ import numpy as np
 from scipy.optimize import minimize
 from vacuum_physics import model_velocity_knudsen
 
-def calibrate_vacuum_parameters(R_cal, Vobs_cal, Vbar_cal, M_cal, Rd_cal, zc_cal, Mbh_cal, alpha, lambda_0_fixed):
-    
-    def loss_function(k_shear_val):
-        k_scalar = float(k_shear_val[0])
-        if k_scalar < 1e-5: 
+def calibrate_vacuum_parameters(R_cal, Vobs_cal, Vbar_cal, M_cal, Rd_cal, zc_cal, Mbh_cal, alpha):
+    RHO_SCALE = 1e-7  # Масштаб космологической плотности [10^9 M_sun / kpc^3]
+
+    def loss_function(x):
+        k_scalar = float(x[0])
+        rho_scaled = float(x[1])
+        if k_scalar < 1e-5 or rho_scaled < 0.0:
             return 1e10
-            
-        # Передаем строго 7 аргументов в физический движок (БЕЗ Vobs_cal)
+
+        rho_nfm = rho_scaled * RHO_SCALE
         V_pred = model_velocity_knudsen(
-            [k_scalar, lambda_0_fixed],
+            [k_scalar, rho_nfm],
             R_cal, Vbar_cal, M_cal, Rd_cal, zc_cal, Mbh_cal, alpha
         )
         return np.sum((Vobs_cal - V_pred) ** 2)
 
-    # Оптимизатор сравнивает V_pred с реальными данными Vobs_cal вот здесь
-    res = minimize(loss_function, [1.0], method='Nelder-Mead')
-    k_shear_calibrated = float(res.x[0])
-    
-    return k_shear_calibrated
+    # Совместная 2D-оптимизация (k_shear, rho_nfm) в нормированных координатах
+    res = minimize(loss_function, [0.2, 1.0], method='Nelder-Mead')
+    k_shear_calibrated = max(float(res.x[0]), 1e-5)
+    rho_nfm_calibrated = max(float(res.x[1]), 0.0) * RHO_SCALE
+
+    return k_shear_calibrated, rho_nfm_calibrated
+
