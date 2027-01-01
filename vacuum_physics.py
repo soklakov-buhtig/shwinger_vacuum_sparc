@@ -15,16 +15,18 @@ def get_combined_knudsen(lambda_0, R, M_bar, z0_profile, M_bh=0.0):
 
 def model_velocity_knudsen(params, R, Vbar, M_bar, R_d, z_c, M_bh, alpha):
     k_shear = params[0]
-    rho_nfm = params[1] if len(params) > 1 else 0.0
+    rho_bg = params[1] if len(params) > 1 else 0.0
+    kappa_m = params[2] if len(params) > 2 else 0.0
     lambda_0 = LAMBDA_0_SCHWINGER
     a0_base = 3600.0 * k_shear
 
     a_bh = (G_EFF * M_bh) / np.maximum(R**2, 1e-3)
     a_newton = (Vbar**2 / R) + a_bh
 
-    # Изотропное ускорение сферической массы нефермионной среды внутри радиуса R
-    a_nfm = (4.0 / 3.0) * np.pi * G_EFF * rho_nfm * R
-    a_iso = a_newton + a_nfm
+    # Плотность шара нефермионной среды с учётом сжатия полной барионной массой галактики
+    m_bar_tot = float(M_bar[-1]) + float(M_bh)
+    rho_nfm_gal = rho_bg + kappa_m * m_bar_tot
+    a_nfm = (4.0 / 3.0) * np.pi * G_EFF * rho_nfm_gal * R
 
     z0_profile = z_c * (1.0 + (R / R_d)**2)
 
