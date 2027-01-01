@@ -4,6 +4,7 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 from scipy.optimize import minimize
 from sparc_data import SPARC_DATABASE
+from constants import LAMBDA_0_SCHWINGER, ALPHA_STAGE1
 from vacuum_physics import model_velocity_knudsen, get_combined_knudsen
 from vacuum_calibration import calibrate_vacuum_parameters
 # Добавить к вашим импортам в начале файла
