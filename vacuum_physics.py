@@ -21,7 +21,12 @@ def model_velocity_knudsen(params, R, Vbar, M_bar, R_d, z_c, M_bh, alpha):
     a_newton = (Vbar**2 / R) + a_bh
 
     # Изотропное ускорение сферической массы нефермионной среды внутри радиуса R (Стадия 1)
-    a_nfm = (4.0 / 3.0) * np.pi * G_EFF * rho_bg * R
+#    a_nfm = (4.0 / 3.0) * np.pi * G_EFF * rho_bg * R
+    # Плотность шара нефермионной среды с добавкой A = n - 1 из Paper I (Eq. 14)
+    c_kms = C_LIGHT / 1e3
+    A_gal = (G_EFF * (float(M_bar[-1]) + float(M_bh))) / ((c_kms**2) * max(float(R[-1]), 1e-3))
+    rho_nfm_gal = rho_bg * (1.0 + A_gal)
+    a_nfm = (4.0 / 3.0) * np.pi * G_EFF * rho_nfm_gal * R
 
 
 
