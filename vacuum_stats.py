@@ -65,8 +65,8 @@ def find_best_calibration_galaxy(sparc_database, final_params, alpha, get_exact_
         R_c, Vobs_c, Vbar_c, M_c, Rd_c, zc_c, Mbh_c = get_exact_sparc_data(test_cal_galaxy)
         
         # 2. Рассчитываем коэффициент сдвига для этой конкретной системы
-        k_shear_test = calibrate_vacuum_parameters(R_c, Vobs_c, Vbar_c, M_c, Rd_c, zc_c, Mbh_c, alpha, final_params[1])
-        test_params = [k_shear_test, final_params[1]]
+        k_shear_test, rho_nfm_test = calibrate_vacuum_parameters(R_c, Vobs_c, Vbar_c, M_c, Rd_c, zc_c, Mbh_c, alpha)
+        test_params = [k_shear_test, rho_nfm_test]
         
         # 3. Считаем средний MAPE по остальным 174 системам при такой калибровке
         stats = calculate_global_mape_stats(
@@ -86,8 +86,8 @@ def evaluate_all_calibrators_distribution(sparc_database, final_params, alpha, g
     means = []
     for cal_g in sparc_database.keys():
         R_c, Vobs_c, Vbar_c, M_c, Rd_c, zc_c, Mbh_c = get_exact_sparc_data(cal_g)
-        k_test = calibrate_vacuum_parameters(R_c, Vobs_c, Vbar_c, M_c, Rd_c, zc_c, Mbh_c, alpha, final_params[1])
-        st = calculate_global_mape_stats(sparc_database, cal_g, [k_test, final_params[1]], alpha, get_exact_sparc_data, model_velocity_knudsen)
+        k_test, rho_test = calibrate_vacuum_parameters(R_c, Vobs_c, Vbar_c, M_c, Rd_c, zc_c, Mbh_c, alpha)
+        st = calculate_global_mape_stats(sparc_database, cal_g, [k_test, rho_test], alpha, get_exact_sparc_data, model_velocity_knudsen)
         if st:
             medians.append(st["median"])
             means.append(st["mean"])
