@@ -14,8 +14,10 @@ from vacuum_stats import (
     find_best_calibration_galaxy,
     evaluate_all_calibrators_distribution,
     calculate_astrophysical_benchmarks,
-    scan_stage4_alpha
+    scan_stage4_alpha,
+    scan_rho_sensitivity
 )
+
 
 from vacuum_groups import calculate_and_display_group_stats
 
@@ -305,6 +307,61 @@ with st.expander("🧪 Стадия 4: 1D-скан по alpha (при фикси
         )
 
 st.markdown("---")
+
+# --- 4.6. 1D-СКАН ПО ПЛОТНОСТИ СРЕДЫ rho_nfm (КОСМОЛОГИЧЕСКИЙ ТЕСТ, 1 ПАРАМЕТР k_shear) ---
+with st.expander("🌌 Тест космологической плотности: 1D-скан по rho_nfm (от ρ_DM = 3.6e-8 до 2e-4)", expanded=False):
+    st.caption("Фиксирует плотность среды rho_nfm и калибрует только один параметр k_shear на опорной галактике.")
+    rc1, rc2 = st.columns([3, 1])
+    n_pts_rho = rc1.select_slider("Число точек логарифмической сетки rho_nfm:", options=[11, 21, 31], value=21)
+    run_rho_scan = rc2.button("🚀 Запустить скан плотности", use_container_width=True)
+
+    @st.cache_data
+    def get_cached_rho_scan(_db, cal_g, n_pts, alp_val, s_sys):
+        r_grid = np.geomspace(1e-8, 2e-4, n_pts)
+        return scan_rho_sensitivity(
+            _db, cal_g, r_grid, alp_val,
+            get_exact_sparc_data, model_velocity_knudsen, calibrate_vacuum_parameters, sigma_sys=s_sys
+        )
+
+    if run_rho_scan or "scan_rho_done" in st.session_state:
+        st.session_state["scan_rho_done"] = True
+        sr = get_cached_rho_scan(SPARC_DATABASE, calibration_galaxy, n_pts_rho, alpha, sigma_sys)
+        r_arr = sr["rho_grid"]
+
+        rl, rr = st.columns(2)
+        with rl:
+            fig_r_mape = go.Figure()
+            fig_r_mape.add_trace(go.Scatter(x=r_arr, y=sr["mape_med"], mode='lines+markers', name='Медиана MAPE (все 174, %)'))
+            fig_r_mape.add_trace(go.Scatter(x=r_arr, y=sr["mape_mean"], mode='lines+markers', name='Среднее MAPE (все 174, %)'))
+            fig_r_mape.add_trace(go.Scatter(x=r_arr, y=sr["dwarf_mape"], mode='lines+markers', name='Медиана MAPE карликов (<80 км/с, %)'))
+            fig_r_mape.add_vline(x=3.6e-8, line_dash="dash", line_color="limegreen", annotation_text="ρ_DM (3.6e-8)")
+            fig_r_mape.update_xaxes(type="log", title_text="rho_nfm [10^9 M_sun / кпк^3]")
+            fig_r_mape.update_layout(title="MAPE (%) от плотности rho_nfm", yaxis_title="MAPE (%)", height=360, margin=dict(l=10, r=10, t=40, b=10))
+            st.plotly_chart(fig_r_mape, use_container_width=True)
+
+        with rr:
+            fig_r_rar = make_subplots(specs=[[{"secondary_y": True}]])
+            fig_r_rar.add_trace(go.Scatter(x=r_arr, y=sr["rar_dex"], mode='lines+markers', name='RAR σ (dex)', line=dict(color='crimson')), secondary_y=False)
+            fig_r_rar.add_trace(go.Scatter(x=r_arr, y=sr["total_chi2"], mode='lines+markers', name='Суммарный χ²', line=dict(color='royalblue', dash='dash')), secondary_y=True)
+            fig_r_rar.add_vline(x=3.6e-8, line_dash="dash", line_color="limegreen", annotation_text="ρ_DM (3.6e-8)")
+            fig_r_rar.update_xaxes(type="log", title_text="rho_nfm [10^9 M_sun / кпк^3]")
+            fig_r_rar.update_layout(title="RAR σ (dex) и суммарный χ² от rho_nfm", height=360, margin=dict(l=10, r=10, t=40, b=10))
+            fig_r_rar.update_yaxes(title_text="RAR σ (dex)", secondary_y=False)
+            fig_r_rar.update_yaxes(title_text="Суммарный χ²", secondary_y=True)
+            st.plotly_chart(fig_r_rar, use_container_width=True)
+
+        idx_dm = int(np.argmin(np.abs(r_arr - 3.6e-8)))
+        idx_opt = int(np.argmin(sr["mape_med"]))
+        st.info(
+            f"**В точке космологической тёмной материи (ρ_DM ≈ {r_arr[idx_dm]:.2e}):** "
+            f"Median MAPE = {sr['mape_med'][idx_dm]:.2f}%, Mean MAPE = {sr['mape_mean'][idx_dm]:.2f}%, "
+            f"Карлики = {sr['dwarf_mape'][idx_dm]:.2f}%, RAR = {sr['rar_dex'][idx_dm]:.3f} dex, "
+            f"χ² = {sr['total_chi2'][idx_dm]:.0f}, k_shear = {sr['kshear'][idx_dm]:.4f}.\n\n"
+            f"**Глобальный минимум медианы MAPE по сетке (ρ = {r_arr[idx_opt]:.2e}):** "
+            f"Median MAPE = {sr['mape_med'][idx_opt]:.2f}%, Карлики = {sr['dwarf_mape'][idx_opt]:.2f}%, "
+            f"RAR = {sr['rar_dex'][idx_opt]:.3f} dex, χ² = {sr['total_chi2'][idx_opt]:.0f}, k_shear = {sr['kshear'][idx_opt]:.4f}."
+        )
+
 
 # --- 5. МАТРИЧНЫЙ ВЫВОД ВСЕХ 6 ГАЛАКТИК ---
 #galaxies_list = list(SPARC_DATABASE.keys())
