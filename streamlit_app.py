@@ -15,7 +15,8 @@ from vacuum_stats import (
     evaluate_all_calibrators_distribution,
     calculate_astrophysical_benchmarks,
     scan_stage4_alpha,
-    scan_rho_sensitivity
+    scan_rho_sensitivity,
+    scan_lambda_sensitivity
 )
 
 
@@ -360,6 +361,62 @@ with st.expander("🌌 Тест космологической плотност�
             f"**Глобальный минимум медианы MAPE по сетке (ρ = {r_arr[idx_opt]:.2e}):** "
             f"Median MAPE = {sr['mape_med'][idx_opt]:.2f}%, Карлики = {sr['dwarf_mape'][idx_opt]:.2f}%, "
             f"RAR = {sr['rar_dex'][idx_opt]:.3f} dex, χ² = {sr['total_chi2'][idx_opt]:.0f}, k_shear = {sr['kshear'][idx_opt]:.4f}."
+        )
+
+st.markdown("---")
+
+# --- 4.7. 1D-СКАН ПО ПОРОГУ ПЕРЕХОДА lambda_0 ВОКРУГ ПРЕДЕЛА ШВИНГЕРА ---
+with st.expander("⚡ Тест порога Швингера: 1D-скан по lambda_0 (от 3e-6 до 3e-4)", expanded=False):
+    st.caption("Проверяет чувствительность модели к порогу перехода lambda_0 вокруг теоретического предела Швингера (3.19e-5).")
+    lc1, lc2 = st.columns([3, 1])
+    n_pts_lam = lc1.select_slider("Число точек логарифмической сетки lambda_0:", options=[11, 21, 31], value=21)
+    run_lam_scan = lc2.button("🚀 Запустить скан lambda_0", use_container_width=True)
+
+    @st.cache_data
+    def get_cached_lam_scan(_db, cal_g, n_pts, alp_val, s_sys):
+        l_grid = np.geomspace(3e-6, 3e-4, n_pts)
+        return scan_lambda_sensitivity(
+            _db, cal_g, l_grid, alp_val,
+            get_exact_sparc_data, model_velocity_knudsen, calibrate_vacuum_parameters, sigma_sys=s_sys
+        )
+
+    if run_lam_scan or "scan_lam_done" in st.session_state:
+        st.session_state["scan_lam_done"] = True
+        sl = get_cached_lam_scan(SPARC_DATABASE, calibration_galaxy, n_pts_lam, alpha, sigma_sys)
+        l_arr = sl["lambda_grid"]
+
+        ll, lr = st.columns(2)
+        with ll:
+            fig_l_mape = go.Figure()
+            fig_l_mape.add_trace(go.Scatter(x=l_arr, y=sl["mape_med"], mode='lines+markers', name='Медиана MAPE (все 174, %)'))
+            fig_l_mape.add_trace(go.Scatter(x=l_arr, y=sl["mape_mean"], mode='lines+markers', name='Среднее MAPE (все 174, %)'))
+            fig_l_mape.add_trace(go.Scatter(x=l_arr, y=sl["dwarf_mape"], mode='lines+markers', name='Медиана MAPE карликов (<80 км/с, %)'))
+            fig_l_mape.add_vline(x=float(LAMBDA_0_SCHWINGER), line_dash="dash", line_color="gold", annotation_text="λ_Sch (3.19e-5)")
+            fig_l_mape.update_xaxes(type="log", title_text="lambda_0 [10^9 M_sun / кпк^2]")
+            fig_l_mape.update_layout(title="MAPE (%) от порога lambda_0", yaxis_title="MAPE (%)", height=360, margin=dict(l=10, r=10, t=40, b=10))
+            st.plotly_chart(fig_l_mape, use_container_width=True)
+
+        with lr:
+            fig_l_rar = make_subplots(specs=[[{"secondary_y": True}]])
+            fig_l_rar.add_trace(go.Scatter(x=l_arr, y=sl["rar_dex"], mode='lines+markers', name='RAR σ (dex)', line=dict(color='crimson')), secondary_y=False)
+            fig_l_rar.add_trace(go.Scatter(x=l_arr, y=sl["total_chi2"], mode='lines+markers', name='Суммарный χ²', line=dict(color='royalblue', dash='dash')), secondary_y=True)
+            fig_l_rar.add_vline(x=float(LAMBDA_0_SCHWINGER), line_dash="dash", line_color="gold", annotation_text="λ_Sch (3.19e-5)")
+            fig_l_rar.update_xaxes(type="log", title_text="lambda_0 [10^9 M_sun / кпк^2]")
+            fig_l_rar.update_layout(title="RAR σ (dex) и суммарный χ² от lambda_0", height=360, margin=dict(l=10, r=10, t=40, b=10))
+            fig_l_rar.update_yaxes(title_text="RAR σ (dex)", secondary_y=False)
+            fig_l_rar.update_yaxes(title_text="Суммарный χ²", secondary_y=True)
+            st.plotly_chart(fig_l_rar, use_container_width=True)
+
+        idx_sch = int(np.argmin(np.abs(l_arr - float(LAMBDA_0_SCHWINGER))))
+        idx_lopt = int(np.argmin(sl["mape_med"]))
+        st.info(
+            f"**В точке предела Швингера (λ_Sch ≈ {l_arr[idx_sch]:.2e}):** "
+            f"Median MAPE = {sl['mape_med'][idx_sch]:.2f}%, Карлики = {sl['dwarf_mape'][idx_sch]:.2f}%, "
+            f"RAR = {sl['rar_dex'][idx_sch]:.3f} dex, χ² = {sl['total_chi2'][idx_sch]:.0f}, "
+            f"k_shear = {sl['kshear'][idx_sch]:.4f}, rho_nfm = {sl['rho_nfm'][idx_sch]:.4e}.\n\n"
+            f"**Минимум медианы MAPE по сетке (λ₀ = {l_arr[idx_lopt]:.2e}):** "
+            f"Median MAPE = {sl['mape_med'][idx_lopt]:.2f}%, Карлики = {sl['dwarf_mape'][idx_lopt]:.2f}%, "
+            f"RAR = {sl['rar_dex'][idx_lopt]:.3f} dex, χ² = {sl['total_chi2'][idx_lopt]:.0f}."
         )
 
 
